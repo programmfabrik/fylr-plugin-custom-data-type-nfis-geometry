@@ -84,11 +84,12 @@ The ZIP can be downloaded and installed using the plugin manager, or used direct
 
 #### Custom JavaScript functions
 
-Custom JavaScript functions can be used in three sections of the plugin configuration:
+Custom JavaScript functions can be used in four sections of the plugin configuration:
 
 * For defining values that can be used in other custom JavaScript functions
 * For determining which vector layer ID to use for a Masterportal URL
 * For transferring object data to the Geoserver
+* For defining masks to be used when retrieving linked objects
 
 For custom styling functions (which are also JavaScript functions but work in a different way), see the section "Custom styling functions".
 
