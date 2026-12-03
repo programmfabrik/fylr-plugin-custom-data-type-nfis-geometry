@@ -62,26 +62,26 @@ async function updateObject(object, rootObject, currentObject, tagGroups) {
     if (currentObject) addDataFromCurrentObject(object, currentObject);
     addToObjectCache(object);
 
+    const values = getValues(object, configuration);
+
     const linkedObjectConfiguration = getLinkedObjectConfiguration(object._objecttype, configuration);
-    if (linkedObjectConfiguration) return await updateLinkedObjects(object, linkedObjectConfiguration);
+    if (linkedObjectConfiguration) return await updateLinkedObjects(object, values, linkedObjectConfiguration);
 
     const wfsConfiguration = getWFSConfiguration(configuration, object._objecttype);
     if (!wfsConfiguration) return;
 
-    const values = getValues(object, configuration);
-
     for (let fieldConfiguration of wfsConfiguration.geometry_fields) {
-        const geometryFieldValues = await getFieldValues(object, fieldConfiguration.field_path.split('.'));
+        const geometryFieldValues = await getFieldValues(object, values, fieldConfiguration.field_path.split('.'));
         const geometryIds = await getGeometryIds(geometryFieldValues);
         if (geometryIds.all.length && (!await isUniqueGeometryId(geometryIds, object._uuid))) {
             return throwErrorToFrontend('Eine oder mehrere Geometrien sind bereits mit anderen Objekten verknüpft.', 'multipleGeometryLinking');
         }
 
         await editGeometries(object, fieldConfiguration, geometryIds, values);
-        if (currentObject) await deleteGeometries(fieldConfiguration, geometryIds, currentObject);
+        if (currentObject) await deleteGeometries(fieldConfiguration, geometryIds, currentObject, values);
         if (rootObject) {
             if (await handleNewlyDrawnGeometries(rootObject, tagGroups, geometryIds, fieldConfiguration)) changed = true;
-            if (cleanUpGeometryIds(rootObject, fieldConfiguration)) changed = true;
+            if (cleanUpGeometryIds(rootObject, values, fieldConfiguration)) changed = true;
         }
     }
 
@@ -92,8 +92,8 @@ function getLinkedObjectConfiguration(objectType, configuration) {
     return configuration.linked_objects.find(entry => entry.object_type === objectType);
 }
 
-async function updateLinkedObjects(object, linkedObjectConfiguration) {
-    const linkedObjects = await getFieldValues(object, linkedObjectConfiguration.link_field_name.split('.'));
+async function updateLinkedObjects(object, values, linkedObjectConfiguration) {
+    const linkedObjects = await getFieldValues(object, values, linkedObjectConfiguration.link_field_name.split('.'));
 
     for (let linkedObject of linkedObjects) {
         await updateObject(linkedObject, undefined, undefined, undefined);
@@ -124,10 +124,10 @@ function getGeometryIds(fieldValues) {
     return result;
 }
 
-async function cleanUpGeometryIds(rootObject, fieldConfiguration) {
+async function cleanUpGeometryIds(rootObject, values, fieldConfiguration) {
     let changed = false;
     
-    const fieldValues = await getFieldValues(rootObject[rootObject._objecttype], fieldConfiguration.field_path.split('.'));
+    const fieldValues = await getFieldValues(rootObject[rootObject._objecttype], values, fieldConfiguration.field_path.split('.'));
 
     for (let fieldValue of fieldValues) {
         if (fieldValue?.newly_drawn_geometry_ids) {
@@ -180,15 +180,15 @@ async function editGeometries(object, fieldConfiguration, geometryIds, values) {
     }
 }
 
-async function deleteGeometries(fieldConfiguration, geometryIds, currentObject) {
+async function deleteGeometries(fieldConfiguration, geometryIds, currentObject, values) {
     if (!currentObject) return;
     await markGeometriesAsReplaced(geometryIds, fieldConfiguration);
-    const deletedGeometryIds = await getDeletedGeometryIds(geometryIds, currentObject, fieldConfiguration);
+    const deletedGeometryIds = await getDeletedGeometryIds(geometryIds, currentObject, values, fieldConfiguration);
     if (deletedGeometryIds.length) await performDeleteTransaction(deletedGeometryIds, fieldConfiguration);
 }
 
-async function getDeletedGeometryIds(geometryIds, currentObject, fieldConfiguration) {
-    const currentGeometryFieldValues = await getFieldValues(currentObject, fieldConfiguration.field_path.split('.'));
+async function getDeletedGeometryIds(geometryIds, currentObject, values, fieldConfiguration) {
+    const currentGeometryFieldValues = await getFieldValues(currentObject, values, fieldConfiguration.field_path.split('.'));
     const currentGeometryIds = await getGeometryIds(currentGeometryFieldValues);
     const replacedGeometryIds = Object.keys(geometryIds.replaced);
     return currentGeometryIds.all.filter(geometryId => {
@@ -236,7 +236,7 @@ async function getChangeMap(object, fieldConfiguration, values) {
 
     addPoolFieldToChangeMap(fieldConfiguration, values, changeMap);
     await addFieldsToChangeMap(object, fieldConfiguration, values, changeMap);
-    await addTagsToChangeMap(object, fieldConfiguration, changeMap)
+    await addTagsToChangeMap(object, fieldConfiguration, values, changeMap)
 
     return changeMap;
 }
@@ -250,14 +250,14 @@ async function addFieldsToChangeMap(object, fieldConfiguration, values, changeMa
         const fylrFunction = field.fylr_function;
         if (wfsFieldName && (fylrFieldName || fylrFunction)) {
             const fieldValue = fylrFieldName
-                ? (await getFieldValues(object, fylrFieldName.split('.')))?.[0]
+                ? (await getFieldValues(object, values, fylrFieldName.split('.')))?.[0]
                 : executeCustomFunction(object, values, fylrFunction);
             addToChangeMap(wfsFieldName, fieldValue, changeMap);
         }
     }
 }
 
-async function addTagsToChangeMap(object, fieldConfiguration, changeMap) {
+async function addTagsToChangeMap(object, fieldConfiguration, values, changeMap) {
     if (!fieldConfiguration.tags) return;
 
     for (let tagConfiguration of fieldConfiguration.tags) {
@@ -267,7 +267,7 @@ async function addTagsToChangeMap(object, fieldConfiguration, changeMap) {
         const tagId = tagConfiguration.fylr_tag_id;
 
         if (wfsFieldName && tagId) {
-            const tags = (await getFieldValues(object, tagsPath.split('.')))[0];
+            const tags = (await getFieldValues(object, values, tagsPath.split('.')))[0];
             if (!tags) continue;
             const tag = tags.find(entry => entry._id === tagId);
             if (wfsFieldValue) {
@@ -283,14 +283,14 @@ async function addTagsToChangeMap(object, fieldConfiguration, changeMap) {
     }
 }
 
-async function getFieldValues(object, pathSegments) {
+async function getFieldValues(object, values, pathSegments) {
     const fieldName = pathSegments.shift();
     let field = object[fieldName];
 
     if (field === undefined || field === null) return [];
 
     if (!Array.isArray(field) && field._objecttype && field._mask && field[field._objecttype]?._id !== undefined) {
-        field = await getLinkedObject(field);
+        field = await getLinkedObject(field, object, values);
     }
 
     if (pathSegments.length === 0) {
@@ -298,30 +298,41 @@ async function getFieldValues(object, pathSegments) {
     } else if (Array.isArray(field)) {
         const fieldValues = [];
         for (let entry of field) {
-            fieldValues.push(await getFieldValues(entry, pathSegments.slice()));
+            fieldValues.push(await getFieldValues(entry, values, pathSegments.slice()));
         }
         return fieldValues.filter(data => data !== undefined)
             .reduce((result, fieldValues) => result.concat(fieldValues), []);
     } else {
-        return await getFieldValues(field, pathSegments);
+        return await getFieldValues(field, values, pathSegments);
     }
 }
 
-async function getLinkedObject(field) {
-    const objectType = field._objecttype;
-    const id = field[objectType]._id;
+async function getLinkedObject(field, object, values) {
+    const linkedObjectType = field._objecttype;
+    const id = field[linkedObjectType]._id;
 
-    const cachedObject = objectCache[objectType]?.[id];
+    const cachedObject = objectCache[linkedObjectType]?.[id];
     if (cachedObject) return cachedObject;
-    
-    const linkedObject = await fetchObject(field._objecttype, field._mask, id);
+
+    const linkedObjectMask = getMask(object, values, linkedObjectType) ?? field._mask;
+    const linkedObject = await fetchObject(linkedObjectType, linkedObjectMask, id);
     if (!linkedObject) {
-        throwErrorToFrontend('Das Objekt ' + id + ' vom Typ ' + objectType + ' konnte nicht abgerufen werden.');
+        throwErrorToFrontend('Das Objekt ' + id + ' vom Typ ' + linkedObjectType + ' konnte nicht abgerufen werden.');
     }
 
     addToObjectCache(linkedObject);
 
     return linkedObject;
+}
+
+function getMask(object, values, linkedObjectType) {
+    const maskConfiguration = getPluginConfiguration().masks?.find(maskConfiguration => {
+        return maskConfiguration.object_type === linkedObjectType;
+    });
+
+    return maskConfiguration
+        ? executeCustomFunction(object, values, maskConfiguration.mask_function)
+        : undefined;
 }
 
 function addToObjectCache(object) {
@@ -337,6 +348,7 @@ async function fetchObject(objectType, mask, id) {
 
     try {
         const response = await fetch(url, { method: 'GET' });
+        if (!response.ok) throwErrorToFrontend('Objektabfrage fehlgeschlagen: ' + JSON.stringify(await response.json()));
         const result = await response.json();
         return result?.length
             ? getObjectData(result[0])

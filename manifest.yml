@@ -209,6 +209,15 @@ base_config:
             type: text
             position: 1
         position: 23
+      masks:
+        type: table
+        fields:
+          - name: object_type
+            type: text
+            position: 0
+          - name: mask_function
+            type: text
+        position: 24
       masterportal_configurations:
         type: table
         fields:
@@ -221,7 +230,7 @@ base_config:
           - name: file
             type: file
             position: 2
-        position: 24
+        position: 25
 
 callbacks:
   db_pre_save:

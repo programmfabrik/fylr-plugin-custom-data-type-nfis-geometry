@@ -89,6 +89,9 @@ server.config.parameter.system.nfisGeoservices.wfs_configuration.geometry_fields
 server.config.parameter.system.nfisGeoservices.linked_objects.label,Verknüpfte Objekte,Linked objects
 server.config.parameter.system.nfisGeoservices.linked_objects.object_type.label,Objekttyp,Object type
 server.config.parameter.system.nfisGeoservices.linked_objects.link_field_name.label,Name des Verknüpfungsfeldes (inkl. Pfad),Link field name (including path)
+server.config.parameter.system.nfisGeoservices.masks.label,Zu verwendende Masken beim Abruf von Objekten,Masks to be used when retrieving objects
+server.config.parameter.system.nfisGeoservices.masks.object_type.label,Objekttyp,Object type
+server.config.parameter.system.nfisGeoservices.masks.mask_function.label,JavaScript-Funktion zum Ermitteln der Maske,JavaScript function for determining mask
 server.config.parameter.system.nfisGeoservices.masterportal_configurations.label,Masterportal-Konfigurationen,Masterportal configurations
 server.config.parameter.system.nfisGeoservices.masterportal_configurations.group_id.label,Benutzergruppen-ID,User group ID
 server.config.parameter.system.nfisGeoservices.masterportal_configurations.file_name.label,Name der Konfigurationsdatei,Name of configuration file
