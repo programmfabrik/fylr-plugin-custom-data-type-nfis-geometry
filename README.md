@@ -75,6 +75,11 @@ The ZIP can be downloaded and installed using the plugin manager, or used direct
    This option can be used to trigger Geoserver updates in linked objects instead of the object itself.
    * *Object type*: If data is edited in an object of this type, the data in linked objects is transferred to the Geoserver.
    * *Link field name (including path)*: Path to the field used for linking objects
+* *Masks to be used when retrieving objects*:
+
+   When retrieving linked objects (e. g. for reading object data to be transferred via WFS, or when triggering Geoserver updates in linked objects), the default mask is used by default. If you want to use another mask depending on the values of the object that contains the object link, you can define a custom JavaScript function here for that purpose.
+   * *Object type*: The object type of the linked object to retrieve
+   * *JavaScript function for determining mask*: A function body that has to return a mask name (see section "Custom JavaScript functions" below).
 * *Masterportal configurations*:
 
    You can set up options for multiple Masterportal configurations here. These configuration options are then shown in the "Masterportal" section of the user settings. In this way, a Masterportal configuration can be assigned to each user.
